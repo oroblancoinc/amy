@@ -2606,7 +2606,9 @@ int16_t * amy_fill_buffer() {
 
             // TODO -- the esp stuff here could sit outside of AMY
             // For some reason, have to drop a bit to stop hard wrapping on esp?
-#if defined(ESP_PLATFORM) || defined(__IMXRT1062__)
+            // The wrapping is an I2S format mismatch (see AMY_I2S_SLOT_CONFIG in
+            // i2s.c), fixed at the source on the ESP32-C3, so no halving there.
+#if (defined(ESP_PLATFORM) && !defined(CONFIG_IDF_TARGET_ESP32C3)) || defined(__IMXRT1062__)
             uintval >>= 1;
 #endif
             if (positive) {

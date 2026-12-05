@@ -15,6 +15,17 @@
 #include <esp_task.h>
 #include "freertos/semphr.h"
 
+// I2S data format. AMY's default is MSB (left-justified): the top bit of a
+// sample goes out on the WS edge. A DAC set up for Philips I2S, which expects
+// it one BCLK later, skips that bit and reads the sample doubled and wrapped
+// above half scale. The ESP32-C3 boards' DACs are set up for Philips, so send
+// that there (and amy.c skips the output halving that hid the mismatch).
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+#define AMY_I2S_SLOT_CONFIG I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG
+#else
+#define AMY_I2S_SLOT_CONFIG I2S_STD_MSB_SLOT_DEFAULT_CONFIG
+#endif
+
 // I2S slot mode follows AMY_NCHANS so a mono build produces a mono I2S frame.
 #if AMY_NCHANS == 1
 #define AMY_I2S_SLOT_MODE I2S_SLOT_MODE_MONO
@@ -84,11 +95,15 @@ amy_err_t esp32_setup_i2s(void) {
     }
 // PCM5101 DAC works at either 32 bit or (default) 16 bit
 // PCM1808 ADC needs I2S_32BIT to work
+// The ESP32-C3 boards send 16-bit slots (BCLK = 32 x fs), the format their
+// DACs are set up for and the one esp-adf sends.
+#if !defined(CONFIG_IDF_TARGET_ESP32C3)
 #define I2S_32BIT
+#endif
 #ifdef I2S_32BIT
     i2s_std_config_t std_cfg = {
         .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(AMY_SAMPLE_RATE),
-        .slot_cfg = I2S_STD_MSB_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_32BIT, AMY_I2S_SLOT_MODE),
+        .slot_cfg = AMY_I2S_SLOT_CONFIG(I2S_DATA_BIT_WIDTH_32BIT, AMY_I2S_SLOT_MODE),
         .gpio_cfg = {
             .mclk = (amy_global.config.i2s_mclk == -1)? I2S_GPIO_UNUSED : amy_global.config.i2s_mclk,
             .bclk = amy_global.config.i2s_bclk,
@@ -105,7 +120,7 @@ amy_err_t esp32_setup_i2s(void) {
 #else // 16 bit I2S
     i2s_std_config_t std_cfg = {
         .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(AMY_SAMPLE_RATE),
-        .slot_cfg = I2S_STD_MSB_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, AMY_I2S_SLOT_MODE),
+        .slot_cfg = AMY_I2S_SLOT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, AMY_I2S_SLOT_MODE),
         .gpio_cfg = {
             .mclk = (amy_global.config.i2s_mclk == -1)? I2S_GPIO_UNUSED : amy_global.config.i2s_mclk,
             .bclk = amy_global.config.i2s_bclk,
